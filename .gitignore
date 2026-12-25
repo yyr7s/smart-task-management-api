@@ -1,0 +1,11 @@
+src/SmartTaskManagement.API/appsettings.json
+appsettings.json
+
+# Local secrets
+.env
+
+# Build output
+**/bin/
+**/obj/
+.vs/
+TestResults/

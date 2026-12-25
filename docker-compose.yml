@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smarttaskmanagement-db
+    environment:
+      POSTGRES_DB: SmartTaskManagement
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: StrongPassword123!
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d
+    networks:
+      - smarttaskmanagement-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  seq:
+    image: datalust/seq:latest
+    container_name: smarttaskmanagement-seq
+    environment:
+      ACCEPT_EULA: "Y"
+      # 本地开发不启用 Seq 登录页认证；新版 Seq 首次启动必须二选一。
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    ports:
+      - "5341:5341"
+      - "8081:80"
+    networks:
+      - smarttaskmanagement-network
+
+  api:                         # ✅ Correct: same level as postgres and seq
+    build: .
+    container_name: smarttaskmanagement-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: "http://+:5000"
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=SmartTaskManagement;Username=postgres;Password=StrongPassword123!"
+      ConnectionStrings__HangfireConnection: "Host=postgres;Port=5432;Database=Hangfire;Username=postgres;Password=StrongPassword123!"
+      Jwt__SigningKey: "${JWT_KEY}"
+      Seq__ServerUrl: "http://seq:5341"
+    ports:
+      - "5000:5000"
+      - "5001:5001"
+    volumes:
+      - aspnet_data_protection_keys:/root/.aspnet/DataProtection-Keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seq:
+        condition: service_started
+    networks:
+      - smarttaskmanagement-network
+
+volumes:
+  postgres_data:
+  aspnet_data_protection_keys:
+
+networks:
+  smarttaskmanagement-network:
+    driver: bridge

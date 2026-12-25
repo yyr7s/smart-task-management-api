@@ -363,8 +363,10 @@ Current status (2026-12-25): **Domain 54 + Application 23 + Infrastructure 19 + 
 5. `actions/upload-artifact` (`if: always()`) uploads `TestResults/*.trx`
 
 The hosted runner has Docker, so the Testcontainers-based integration suites need no local setup.
-**(待补充：推送到个人 GitHub 后的 Actions 运行链接与结果)** — this local clone's `origin` still points at the
-upstream repository, so the hosted run could not be executed from here.
+**Verified on GitHub Actions** — [run #51794695646](https://github.com/yyr7s/smart-task-management-api/actions/runs/51794695646)
+(pushed commit `7303b71`, 2026-12-25): **success**, all steps green — checkout, setup-dotnet 10.0.x, restore, Release build,
+unit tests (Domain + Application) and integration tests (Testcontainers PostgreSQL). The job
+"Build, unit tests, integration tests" ran from 13:47:21Z to 13:49:01Z (~1 min 40 s) on the hosted `ubuntu-latest` runner.
 
 ---
 

@@ -168,7 +168,7 @@ E2E 脚本覆盖：注册临时租户、管理员 / 普通成员 / 非活跃成�
 | `GET /scalar` → `GET /scalar/` | 302 `Location: scalar/` → 200 `text/html`，标题 `Smart Task Management API`，引用 `swagger/v1/swagger.json` |
 | `GET /swagger/v1/swagger.json` | 200 `application/json`，描述真实端点 |
 | `POST /api/v1/auth/register`（非法请求体） | 400 `application/problem+json`，`title=Validation Error`，含 `errors`、`errorCode=VALIDATION_ERROR`、`traceId`、`timestamp` |
-| GitHub Actions 远端运行 | **(待补充：推送到个人 GitHub 后的运行链接与结论)**；本机 `origin` 指向上游，无法推送；未在本地执行托管 runner |
+| GitHub Actions 远端运行 | **成功** — [run #51794695646](https://github.com/yyr7s/smart-task-management-api/actions/runs/51794695646)（commit `7303b71`，2026-12-25 13:47:21Z → 13:49:01Z，约 1 分 40 秒）：restore、Release build、单元测试、Testcontainers 集成测试全部绿色；仓库 https://github.com/yyr7s/smart-task-management-api （private） |
 
 **已知限制（本次未改应用代码，留作待办）**
 

@@ -56,8 +56,8 @@
 | 运行态 | 容器 `smarttaskmanagement-api`、`smarttaskmanagement-seq`、`smarttaskmanagement-db` 运行中；`/health` 200、Swagger 200 |
 | 数据 | E2E 临时租户/用户/工单已清理；保留 1 个真实租户、1 个账号、3 条种子任务 |
 | 依赖安全 | 8 个项目 NuGet 漏洞扫描无已知漏洞（12-23 升级完成时） |
-| 版本管理 | 工作区改动**尚未 git commit**（仓库仅 1 条初始提交）；CI 尚未配置 → (待补充：提交记录 / CI 链接) |
-| 后续路线 | Scalar + 统一 ProblemDetails → 补 Testcontainers 集成测试与 CI → 推送 GitHub → 项目 2/3 |
+| 版本管理 | 已推送到个人仓库 [yyr7s/smart-task-management-api](https://github.com/yyr7s/smart-task-management-api)（private，单条干净 root commit `7303b71`）；GitHub Actions CI 首次运行 **成功**（[run #51794695646](https://github.com/yyr7s/smart-task-management-api/actions/runs/51794695646)） |
+| 后续路线 | ~~Scalar + 统一 ProblemDetails~~ ✅ → ~~补 Testcontainers 集成测试与 CI~~ ✅ → ~~推送 GitHub~~ ✅ → 项目 2/3 |
 
 **本地访问**：Swagger `http://127.0.0.1:5000/swagger` ｜ Seq `http://127.0.0.1:8081` ｜ PostgreSQL `127.0.0.1:5432` ｜ Hangfire Dashboard `http://127.0.0.1:5000/hangfire`（仅 Admin）。
 
@@ -335,7 +335,7 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 
 - 能说出迁移内容、为什么 nullable、为什么加复合索引、`Down` 怎么写。
 - `ValueComparer` 对 `jsonb` 集合追踪的必要性（没有它 EF 可能检测不到集合内部变化）。
-- Npgsql 中 `RowVersion` 映射到 PostgreSQL 系统列 `xmin` 作为并发令牌（乐观并发）；但要诚实说明：当前只有自定义 `ConcurrencyException` 被映射为 409，`DbUpdateConcurrencyException` 尚未专门转换，冲突时可能表现为 500，这是后续要补的点。
+- Npgsql 中 `RowVersion` 映射到 PostgreSQL 系统列 `xmin` 作为并发令牌（乐观并发）。12-25 晚更新：`GlobalExceptionHandler` 已把 `DbUpdateConcurrencyException` 映射为 409 `CONCURRENCY_CONFLICT`（不再表现为 500），并用测试故障控制器实测过；但仍没有自动重试，需要客户端刷新后重试。
 - 全局软删除过滤器：查询自动排除已删除数据；但也要注意它会影响唯一性检查等场景。
 
 ---
@@ -411,7 +411,7 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
   - `CreateWorkItemCommandTests` 7 例：正常创建、标题重复、Validator 边界、带合法/非法负责人；
   - `WorkItemMappingTests` 2 例：DTO 映射与负责人字段。
   - 合计 **23 例全部通过**。
-- **运行方式说明**：本会话中 `dotnet test SmartTaskManagement.sln` 报 testhost 访问被拒，改用 xUnit console runner 直接执行已构建的测试程序集（`xunit.console.dll ... -noshadow -parallel none`）；这是本机会话的进程权限限制，不是测试失败。普通终端/CI 应可直接 `dotnet test` → (待补充：CI 上运行结果)。
+- **运行方式说明**：本会话中 `dotnet test SmartTaskManagement.sln` 报 testhost 访问被拒，改用 xUnit console runner 直接执行已构建的测试程序集（`xunit.console.dll ... -noshadow -parallel none`）；这是本机会话的进程权限限制，不是测试失败。普通终端/CI 应可直接 `dotnet test` → CI 上已实际运行并通过（[run #51794695646](https://github.com/yyr7s/smart-task-management-api/actions/runs/51794695646)）。
 - **端到端 HTTP 验证**：Python 脚本 `.workbuddy-ai/tmp/e2e_assign.py` 对重建后的 API 容器与 PostgreSQL 发起真实请求，**61 项断言全部通过**。覆盖：
   - 注册临时租户；准备管理员、普通成员、非活跃成员、另一租户用户四类身份；
   - 创建带标签任务、指派、重复指派幂等、解绑、未指派解绑；
@@ -419,7 +419,7 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
   - 跨租户访问、未知工单、空 GUID、未认证 401；
   - 标签精确匹配与大小写（`urgent` 命中，`URGENT` / `urg` 不命中）、负责人筛选、未指派筛选、状态筛选、分页。
 - **数据清理**：E2E 结束后按 `tenants.Name LIKE 'E2E %'` 删除 8 个临时租户、16 个用户、13 个工单、8 个 refresh token；保留真实租户 1 个、用户 1 个、3 条种子任务、1 条提醒、2 个 refresh token。
-- **集成测试现状**：仓库中保留 Infrastructure / API 的 Testcontainers 集成测试项目，但本轮**未运行**，结果 → (待补充：运行结果与耗时)。
+- **集成测试现状**（12-25 晚更新）：Infrastructure 19/19、API 37/37 全部通过（Testcontainers PostgreSQL + Respawn + WebApplicationFactory），合计 133 个测试；并在 GitHub Actions 托管 runner 上再次全部通过（见 5.6）。
 
 #### 为什么这样做
 
@@ -431,7 +431,7 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 
 - 能报出精确数字：Domain 54、Application 23、E2E 61；并能按测试类说明各自覆盖什么。
 - 为什么 Application 测试要 Mock `IUserRepository` / `ICurrentUserService` / `IUnitOfWork`；为什么领域测试不 Mock。
-- 诚实说明：本轮 E2E 是临时脚本，不在仓库测试项目里；Testcontainers 集成测试尚未运行；CI 尚未配置。
+- 诚实说明：当时的 E2E 是临时脚本，不在仓库测试项目里；随后已补 Testcontainers 集成测试（56 个）并接入 GitHub Actions，托管 runner 已跑通（见 5.6）。
 - 一个真实细节：写 `Unassign_Completed_ShouldThrow` 时，最初测试准备代码直接对 Completed 任务调用 `AssignTo`，结果提前抛错导致测试失败；改为 `CreateDraft → AssignTo → Start → Complete → Unassign` 后才正确。说明测试本身也要遵守业务规则。
 
 ---
@@ -445,7 +445,7 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 - 更新工作区进度文档：`projects/README.md`、`projects/STRUCTURE.md`、`.workbuddy-ai/setup/STATUS.md`、`.workbuddy-ai/memory/2026-12-25.md`。
 - 仓库卫生：把旧提交中的 108 个 `bin/obj` 构建产物用 `git rm -r --cached` 移出索引，补充 `.gitignore` 与 `.dockerignore`；`.env` 从 Git 索引移除并加入 `.gitignore`，新增 `.env.example` 作为模板。
 - NuGet 漏洞扫描清零（8 个项目）。
-- 当前仓库仅 1 条初始提交，本轮全部改动尚未 commit → (待补充：提交历史 / PR 链接)。
+- 12-25 晚：以 orphan 方式重建为单条干净 root commit `7303b71`（不再携带上游历史与旧 `.env`），推送到个人私有仓库 https://github.com/yyr7s/smart-task-management-api ，保留 `upstream` 指向上游。
 
 #### 为什么这样做
 
@@ -456,7 +456,7 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 #### 面试可讲的点
 
 - 工程化习惯：README 能让他人复现；进度文档记录决策；密钥有模板与注入方式。
-- 会主动说"还没做的"：未提交、未配 CI、集成测试未跑——比假装完美更可信。
+- 会主动说"还没做的"：性能压测、并发实测、生产部署尚未做；已做的提交、CI、集成测试用真实链接与数字说话。
 
 ---
 
@@ -502,14 +502,14 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 | 映射 | 移除 AutoMapper，改显式投影 `EntityMappings` | AutoMapper 12.0.1 有 3 个 High 漏洞，修复版商业许可；显式映射透明可测 | 手工维护成本；新增字段要同步改映射 |
 | 标签存储 | `jsonb` 数组 + `ValueComparer` | 标签少、随任务读取、无独立生命周期，避免关联表 | 查询能力有限；精确区分大小写；无法做标签维度统计分析（需要时可拆表） |
 | 标签筛选 | `EF.Functions.JsonContains` → `@>` | `ToLower`/`ILike`/`List.Contains` 在 jsonb 上无法翻译；`@>` 可翻译且语义明确 | 精确、区分大小写；部分匹配需求无法满足（需另设计，如 `jsonb_array_elements` 或拆表） |
-| 并发控制 | `RowVersion` 乐观并发令牌（Npgsql 映射 `xmin`） | 不加长事务锁，提交时检测冲突 | `DbUpdateConcurrencyException` 尚未专门转 409/重试，是待补点 |
+| 并发控制 | `RowVersion` 乐观并发令牌（Npgsql 映射 `xmin`） | 不加长事务锁，提交时检测冲突 | `DbUpdateConcurrencyException` 已映射为 409 `CONCURRENCY_CONFLICT`（12-25 晚），仍无自动重试 |
 | 删除策略 | 软删除 + 全局查询过滤；Archived 禁止删除 | 保留审计数据；业务状态保护 | 查询默认过滤已删数据；唯一性检查需注意过滤范围 |
 | 限流 | ASP.NET Core 内置滑动窗口，按 IP，默认 100 次/60 秒、队列 10 | 框架内置、配置简单，防基础滥用 | 单机内存计数，多实例需分布式限流（Redis）；反向代理后需正确取客户端 IP |
 | 后台任务 | Hangfire + PostgreSQL 存储 | 与现有数据库复用，Dashboard 可视化，适合提醒类任务 | 任务幂等与重试需业务保证；Dashboard 必须做权限控制（已限 Admin 可写） |
 | 日志 | Serilog + Seq，敏感信息脱敏 | 结构化日志便于排查；Seq 可视化 | 本地 Seq 关闭认证仅限开发；日志保留与访问控制需生产配置 |
-| API 文档 | Swashbuckle / Swagger UI | 底座已有，开发环境可用 | 下一步计划换 Scalar + 统一 ProblemDetails（尚未做） |
+| API 文档 | Swashbuckle + Scalar（同源 OpenAPI） | 底座已有 Swagger UI；新增 `/scalar` 展示同一份 `swagger/v1/swagger.json` | 已做：Scalar 3.6.0 + 统一 ProblemDetails（RFC 9457） |
 | 容器化 | Docker 多阶段 + Compose | 环境一致、一键启动、贴近部署 | 本地 Compose 非生产编排；生产化差距见阶段 10 |
-| 测试 | xUnit + Moq + FluentAssertions；E2E 脚本 | 分层验证，真实库验证翻译与端到端 | 集成测试本轮未跑、CI 未配、E2E 脚本未入库 |
+| 测试 | xUnit + Moq + FluentAssertions + Testcontainers + Respawn；E2E 脚本 | 分层验证；133 个测试（77 单元 + 56 集成）；托管 runner 通过 | E2E 脚本未入库（集成测试已入库并接入 CI） |
 
 ### 4.2 踩坑清单（现象 → 根因 → 解决）
 
@@ -536,14 +536,14 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 | 项 | 现状 | 影响 | 改进方向 |
 |---|---|---|---|
 | 错误响应格式不统一 | 校验失败用 `ValidationProblemDetails`；Handler 业务失败用 `ApiResponse` 400；异常用 ProblemDetails；`errorCode` 靠错误文本包含关系推断 | 客户端处理不一致；"工单不存在"返回 400 而非 404 | 引入统一 ProblemDetails / ErrorOr，细化 404/409；下一步计划中的 Scalar + ProblemDetails |
-| 并发冲突处理 | 配置了 `RowVersion`，但只映射自定义 `ConcurrencyException` 为 409，`DbUpdateConcurrencyException` 未捕获 | 并发修改可能返回 500 | 捕获后转 409 并提示刷新/重试 |
+| 并发冲突处理 | ✅ 已补：`DbUpdateConcurrencyException` → 409 `CONCURRENCY_CONFLICT`，集成测试 `DbUpdateConcurrencyException_Returns409` 覆盖 | 并发修改不再返回 500 | 已完成；仍无自动重试 |
 | 多租户隔离 | 应用层过滤 + Handler 校验；无 PostgreSQL RLS | 新增查询若忘记带 `TenantId` 条件会越权 | 引入 RLS 或全局查询过滤器；代码评审清单 |
 | 基于策略的授权 | `AuthorizationBehavior` 中 Policy 分支抛 `NotImplementedException` | 目前只用角色授权 | 需要时实现策略服务 |
-| 集成测试 | Testcontainers 测试项目存在，本轮未运行 | 缺少仓储/SQL 级回归证据 | 运行并纳入 CI |
-| CI/CD | 未配置 GitHub Actions（仓库无 workflow） | 回归靠手工 | build + unit + integration + E2E 流水线 |
+| 集成测试 | ✅ 已补并运行：Infrastructure 19 + API 37 = 56 个，全部通过并纳入 CI | 真实 PostgreSQL 覆盖迁移、仓储、状态机、指派、jsonb 筛选、错误格式、Scalar | 已完成 |
+| CI/CD | ✅ GitHub Actions 已配置并跑通（build + 单元 + 集成；未含 E2E 脚本） | 每次 push/PR 自动回归 | 已完成；后续可加 E2E |
 | 性能数据 | 未做压测 | 无法回答 QPS/P99 类追问 | 用 k6/JMeter 对列表、创建、状态变更做基准测试 |
 | E2E 脚本位置 | 位于 `.workbuddy-ai/tmp/e2e_assign.py`，不在仓库内 | 不可复用、不可评审 | 整理进 `scripts/` 或改成集成测试项目 |
-| 版本管理 | 改动未提交 | 无提交历史可讲 | 按阶段整理提交、写清晰 commit message |
+| 版本管理 | ✅ 已推送个人仓库（单条干净 root commit `7303b71`，private） | 提交历史可讲；后续按阶段继续提交 | 可按阶段补充更细的提交历史 |
 | 生产化 | 仅本地 Docker Compose | 无 TLS、密钥托管、监控告警、备份 | 生产部署清单逐项补齐 |
 | 令牌与限流 | access token 过期前不可吊销；限流单机内存 | 多实例部署需分布式方案 | 令牌黑名单/版本号；Redis 分布式限流 |
 | 依赖版本 | 部分镜像用 `latest`（Seq）；集成测试有 obsolete API 警告 | 可复现性与维护性 | 固定镜像 tag；清理过时 API 警告 |
@@ -606,12 +606,21 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 
 ### 5.5 尚未验证 / 待补充
 
-- (待补充：Testcontainers 集成测试的运行结果与耗时)
 - (待补充：并发修改同一工单的实测结果)
 - (待补充：性能压测数据，如创建/列表接口的 QPS、P50/P99)
-- (待补充：CI 流水线链接与运行结果)
-- (待补充：GitHub 仓库链接、提交记录)
 - (待补充：生产环境部署情况——目前仅本地 Docker Compose)
+
+### 5.6 12-25 晚更新：Scalar + ProblemDetails + Testcontainers + CI
+
+| 项 | 结果 |
+|---|---|
+| API 文档 | `/scalar` 302 → `/scalar/` 200 HTML；`/swagger/v1/swagger.json` 200；Scalar 3.6.0 展示同一份 OpenAPI |
+| 错误响应 | 全局统一 `application/problem+json`（RFC 9457）：业务异常、模型校验、401/403/404、未知路由、未处理异常、并发冲突；`DbUpdateConcurrencyException` 已映射为 409 `CONCURRENCY_CONFLICT` |
+| 新增集成测试 | Infrastructure 19 + API 37 = 56（Testcontainers PostgreSQL 16、Respawn 清库、每个测试类独立容器并迁移到最新） |
+| 本机测试 | 合计 **133/133 通过**（Domain 54 + Application 23 + Infrastructure 19 + API 37） |
+| GitHub Actions | [run #51794695646](https://github.com/yyr7s/smart-task-management-api/actions/runs/51794695646) **success**（ubuntu-latest，13:47:21Z–13:49:01Z，约 1 分 40 秒；restore、Release build、单元测试、Testcontainers 集成测试全部绿色） |
+| 仓库 | https://github.com/yyr7s/smart-task-management-api （private；`main` 分支，root commit `7303b71`） |
+| 术语文档 | [`docs/TERMS.md`](TERMS.md)（Scalar / ProblemDetails / Testcontainers / CI 等） |
 
 ---
 
@@ -669,7 +678,7 @@ HTTP PATCH /api/v1/WorkItems/{id}/state
 
 **回答要点**：
 - `WorkItem.RowVersion` 配置为 `IsRowVersion().IsConcurrencyToken()`，Npgsql 映射到 PostgreSQL 系统列 `xmin`；保存时若版本变化会抛 `DbUpdateConcurrencyException`，属于乐观并发。
-- 诚实说明现状：目前只有自定义 `ConcurrencyException` 被全局异常中间件映射为 409；`DbUpdateConcurrencyException` 尚未专门转换，可能返回 500，也没有自动重试。这是明确的改进点：捕获 → 409/提示刷新 → 按需重试。
+- 12-25 晚更新：`DbUpdateConcurrencyException` 已在 `GlobalExceptionHandler` 中映射为 409 `CONCURRENCY_CONFLICT`（有集成测试覆盖）；但没有自动重试，客户端需要提示刷新后重试，这是后续可改进点。
 - 为什么选乐观并发：短事务、不加长锁；代价是冲突时要处理。
 
 ### Q8. 指派/解绑规则有哪些？边界怎么处理？
@@ -952,9 +961,9 @@ Archived     → 终态（不允许任何流转）
 
 ### 附录 G · 待补充清单（面试前请补齐或删除）
 
-1. (待补充：Testcontainers 集成测试的运行结果与耗时)
-2. (待补充：CI 流水线是否配置、链接与最近一次结果)
-3. (待补充：GitHub 仓库链接与提交记录/PR)
+1. ~~Testcontainers 集成测试的运行结果与耗时~~ → 已补齐：133/133 通过，CI 托管 runner 约 1 分 40 秒（见 5.6）
+2. ~~CI 流水线是否配置、链接与最近一次结果~~ → 已配置并成功：run #51794695646
+3. ~~GitHub 仓库链接与提交记录/PR~~ → https://github.com/yyr7s/smart-task-management-api ，commit `7303b71`
 4. (待补充：并发修改同一工单的实测结果)
 5. (待补充：性能压测数据——QPS、P50/P99、数据规模)
 6. (待补充：生产环境部署情况；目前仅本地 Docker Compose)

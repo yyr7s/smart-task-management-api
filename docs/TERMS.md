@@ -108,6 +108,6 @@
 | Domain 54、Application 23、Infrastructure 19、API 37 测试 | 已在本机用 xUnit console runner 运行 Release 产物，全部通过（合计 133） |
 | `dotnet test` 命令本身 | 本会话里 testhost 启动被进程权限拒绝（Win32Exception / Access denied），未能完成；不是测试失败。CI 里使用 `dotnet test`。 |
 | `/scalar`、`/scalar/`、`/swagger/v1/swagger.json`、`/health` | 已对重建后的容器用 curl 实测，见 README 与 `PROGRESS.md` |
-| GitHub Actions 远端运行结果 | **(待补充：推送到 GitHub 后 Actions 运行链接与结论)**。本仓库 origin 指向上游，当前无法推送，也未在本机执行 GitHub 托管 runner。 |
+| GitHub Actions 远端运行结果 | **已实际运行并通过**：[run #51794695646](https://github.com/yyr7s/smart-task-management-api/actions/runs/51794695646)（2026-12-25，commit `7303b71`，`success`）。流水线定义见 `.github/workflows/ci.yml`。 |
 | dueDate 筛选 | 既有缺陷，本次未改应用代码：非 UTC 主机上 `DateTime.TryParse` 得到 Local/Unspecified，Npgsql 写入 `timestamptz` 时抛异常；集成测试只断言非法值被忽略。修复需改为 `DateTimeStyles.AdjustToUniversal | AssumeUniversal`，留作待办。 |
 | priority 排序 | 既有行为，本次未改：按数据库文本字典序（High < Low < Medium），集成测试按现状断言并注明。 |
